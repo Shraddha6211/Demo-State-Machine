@@ -94,7 +94,7 @@ def chat(request: ChatRequest):
         session_store[request.session_id] = {
             "state": "conversation",
             "booking": BookingData(),
-        }
+        } 
     else:
         session_store[request.session_id] = {
             "state": "booking",
