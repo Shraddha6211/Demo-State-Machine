@@ -3,6 +3,7 @@ from pydantic import BaseModel
 
 from booking import BookingData
 from executor import execute_booking_action
+from history import get_recent_messages, init_db, save_message
 from planner import plan_next_action
 from router import route_message
 from state_machine import fill_next_field, start_booking
@@ -21,6 +22,9 @@ class ChatResponse(BaseModel):
     reply: str
 
 
+init_db()
+
+
 @app.post("/chat", response_model=ChatResponse)
 def chat(request: ChatRequest):
     session = session_store.get(
@@ -34,7 +38,15 @@ def chat(request: ChatRequest):
     current_state = session["state"]
     booking = session["booking"]
 
-    route = route_message(request.message, current_state)
+    history = get_recent_messages(request.session_id, limit=6)
+
+    route = route_message(
+        message=request.message,
+        current_state=current_state,
+        history=history,
+    )
+
+    save_message(request.session_id, "user", request.message)
 
     if current_state == "conversation":
         if route["action"] == "conversation":
@@ -42,6 +54,7 @@ def chat(request: ChatRequest):
                 "state": "conversation",
                 "booking": BookingData(),
             }
+            save_message(request.session_id, "assistant", route["reply"])
             return ChatResponse(reply=route["reply"])
 
         booking = start_booking()
@@ -52,21 +65,25 @@ def chat(request: ChatRequest):
             "state": "booking",
             "booking": booking,
         }
+        save_message(request.session_id, "assistant", reply)
         return ChatResponse(reply=reply)
 
     if route["action"] == "cancel_booking":
+        reply = "No problem — I’ve cancelled the booking."
         session_store[request.session_id] = {
             "state": "conversation",
             "booking": BookingData(),
         }
-        return ChatResponse(reply="No problem — I’ve cancelled the booking.")
+        save_message(request.session_id, "assistant", reply)
+        return ChatResponse(reply=reply)
 
     if route["action"] == "switch_to_conversation":
+        reply = "Sure — we can talk about something else."
         session_store[request.session_id] = {
             "state": "conversation",
             "booking": BookingData(),
         }
-        reply = "Sure — we can talk about something else."
+        save_message(request.session_id, "assistant", reply)
         return ChatResponse(reply=reply)
 
     booking = fill_next_field(booking, request.message)
@@ -84,4 +101,5 @@ def chat(request: ChatRequest):
             "booking": booking,
         }
 
+    save_message(request.session_id, "assistant", reply)
     return ChatResponse(reply=reply)

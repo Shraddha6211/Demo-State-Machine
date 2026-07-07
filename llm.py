@@ -67,23 +67,25 @@ def classify_booking_node(message: str) -> str:
     return response.output_parsed.action
 
 
-def generate_conversation_reply(message: str) -> str:
+def generate_conversation_reply(message: str, history: list[dict]) -> str:
+    input_messages = [
+        {
+            "role": "system",
+            "content": (
+                "You are a friendly travel assistant. "
+                "Reply naturally, warmly, and briefly. "
+                "Use recent conversation context when relevant. "
+                "Do not sound robotic."
+            ),
+        }
+    ]
+
+    input_messages.extend(history)
+    input_messages.append({"role": "user", "content": message})
+
     response = client.responses.create(
         model=MODEL_NAME,
-        input=[
-            {
-                "role": "system",
-                "content": (
-                    "You are a friendly travel assistant. "
-                    "Reply naturally, warmly, and briefly. "
-                    "Do not sound robotic."
-                ),
-            },
-            {
-                "role": "user",
-                "content": message,
-            },
-        ],
+        input=input_messages,
     )
 
     return response.output_text.strip()
