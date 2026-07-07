@@ -7,23 +7,28 @@ from dotenv import load_dotenv
 load_dotenv()
 
 client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
-# MODEL_NAME = os.getenv("OPENAI_MODEL", "gpt-4.1-nano")
+MODEL_NAME = os.getenv("OPENAI_MODEL", "gpt-4.1-nano")
 
 
-class IntentResult(BaseModel):
-    intent: Literal["booking", "conversation"]
+
+class ConversationNodeDecision(BaseModel):
+    action: Literal["conversation", "start_booking"]
 
 
-def classify_intent_with_llm(message: str) -> str:
+class BookingNodeDecision(BaseModel):
+    action: Literal["provide_value", "cancel_booking", "switch_to_conversation"]
+
+
+def classify_conversation_node(message: str) -> str:
     response = client.responses.parse(
-        model="gpt-4.1-nano",
+        model=MODEL_NAME,
         input=[
             {
                 "role": "system",
                 "content": (
-                    "Classify the user's message into exactly one intent. "
-                    "Valid intents are: booking or conversation. "
-                    # "Return JSON only."
+                    "You are deciding what to do in the conversation state. "
+                    "Return exactly one action: conversation or start_booking. "
+                    "Use start_booking when the user is asking to travel, fly, book, or plan a trip."
                 ),
             },
             {
@@ -31,22 +36,46 @@ def classify_intent_with_llm(message: str) -> str:
                 "content": message,
             },
         ],
-        text_format=IntentResult,
+        text_format=ConversationNodeDecision,
     )
 
-    result = response.output_parsed
-    return result.intent
+    return response.output_parsed.action
 
-def generate_conversation_reply(message: str) -> str:
-    response = client.responses.create(
-        model="gpt-4.1-nano",
+
+def classify_booking_node(message: str) -> str:
+    response = client.responses.parse(
+        model=MODEL_NAME,
         input=[
             {
                 "role": "system",
                 "content": (
-                    "You are a helpful travel chatbot. "
-                    "If the user is just chatting, reply naturally and briefly."
-                    "Reply in a warm, short, human way. "
+                    "You are deciding what to do in the booking state. "
+                    "Return exactly one action: provide_value, cancel_booking, or switch_to_conversation. "
+                    "Use provide_value when the user is answering a booking question like origin, destination, or date. "
+                    "Use cancel_booking when the user wants to stop or no longer book. "
+                    "Use switch_to_conversation when the user changes topic and wants normal chat."
+                ),
+            },
+            {
+                "role": "user",
+                "content": message,
+            },
+        ],
+        text_format=BookingNodeDecision,
+    )
+
+    return response.output_parsed.action
+
+
+def generate_conversation_reply(message: str) -> str:
+    response = client.responses.create(
+        model=MODEL_NAME,
+        input=[
+            {
+                "role": "system",
+                "content": (
+                    "You are a friendly travel assistant. "
+                    "Reply naturally, warmly, and briefly. "
                     "Do not sound robotic."
                 ),
             },
@@ -57,4 +86,36 @@ def generate_conversation_reply(message: str) -> str:
         ],
     )
 
-    return response.output_text
+    return response.output_text.strip()
+
+
+def generate_booking_prompt(
+    latest_message: str,
+    missing_field: str,
+    booking_context: dict
+) -> str:
+    response = client.responses.create(
+        model=MODEL_NAME,
+        input=[
+            {
+                "role": "system",
+                "content": (
+                    "You are a warm travel booking assistant. "
+                    "Reply naturally and briefly. "
+                    "Acknowledge the user's context when helpful. "
+                    "Then ask for the missing booking field. "
+                    "Do not ask for more than one field."
+                ),
+            },
+            {
+                "role": "user",
+                "content": (
+                    f"Latest user message: {latest_message}\n"
+                    f"Missing field: {missing_field}\n"
+                    f"Current booking data: {booking_context}"
+                ),
+            },
+        ],
+    )
+
+    return response.output_text.strip()

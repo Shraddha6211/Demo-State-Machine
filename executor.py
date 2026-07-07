@@ -1,19 +1,22 @@
 from booking import BookingData
 from booking import save_booking
+from llm import generate_booking_prompt
+from state_machine import next_missing_field
 
 
-def execute_action(action: str, booking: BookingData) -> str:
-    if action == "ASK_ORIGIN":
-        return "Where are you flying from?"
-
-    if action == "ASK_DESTINATION":
-        return "Where are you going?"
-
-    if action == "ASK_DATE":
-        return "What date would you like to travel?"
-
-    if action == "SAVE_BOOKING":
+def execute_booking_action(
+    planner_action: str,
+    booking: BookingData,
+    latest_message: str
+) -> str:
+    if planner_action == "SAVE_BOOKING":
         save_booking(booking)
-        return "Booking saved."
+        return "Got it — your booking has been saved."
 
-    return "Let's chat normally."
+    missing_field = next_missing_field(booking)
+
+    return generate_booking_prompt(
+        latest_message=latest_message,
+        missing_field=missing_field,
+        booking_context=booking.model_dump()
+    )

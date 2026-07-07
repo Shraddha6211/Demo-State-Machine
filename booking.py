@@ -2,7 +2,6 @@ import json
 from pathlib import Path
 from pydantic import BaseModel
 
-
 BOOKINGS_FILE = Path("bookings.json")
 
 

@@ -1,9 +1,11 @@
 from fastapi import FastAPI
 from pydantic import BaseModel
-from router import route_message
+
 from booking import BookingData
-from state_machine import handle_booking_message, start_booking
-from executor import execute_action
+from executor import execute_booking_action
+from planner import plan_next_action
+from router import route_message
+from state_machine import fill_next_field, start_booking
 
 app = FastAPI()
 
@@ -25,46 +27,61 @@ def chat(request: ChatRequest):
         request.session_id,
         {
             "state": "conversation",
-            "booking": BookingData()
+            "booking": BookingData(),
         }
     )
 
     current_state = session["state"]
     booking = session["booking"]
 
-    result = route_message(request.message, current_state)
+    route = route_message(request.message, current_state)
 
-    if result["intent"] == "conversation":
-        session_store[request.session_id] = {
-            "state": "conversation",
-            "booking": BookingData()
-        }
-        return ChatResponse(reply=result["reply"])
+    if current_state == "conversation":
+        if route["action"] == "conversation":
+            session_store[request.session_id] = {
+                "state": "conversation",
+                "booking": BookingData(),
+            }
+            return ChatResponse(reply=route["reply"])
 
-    is_new_booking = current_state != "booking"
-
-    if is_new_booking:
         booking = start_booking()
+        planner_action = plan_next_action(booking)
+        reply = execute_booking_action(planner_action, booking, request.message)
 
-    booking_result = handle_booking_message(
-        booking=booking,
-        message=request.message,
-        is_new_booking=is_new_booking
-    )
+        session_store[request.session_id] = {
+            "state": "booking",
+            "booking": booking,
+        }
+        return ChatResponse(reply=reply)
 
-    booking = booking_result["booking"]
-    action = booking_result["action"]
-    reply = execute_action(action, booking)
-
-    if action == "SAVE_BOOKING":
+    if route["action"] == "cancel_booking":
         session_store[request.session_id] = {
             "state": "conversation",
-            "booking": BookingData()
+            "booking": BookingData(),
+        }
+        return ChatResponse(reply="No problem — I’ve cancelled the booking.")
+
+    if route["action"] == "switch_to_conversation":
+        session_store[request.session_id] = {
+            "state": "conversation",
+            "booking": BookingData(),
+        }
+        reply = "Sure — we can talk about something else."
+        return ChatResponse(reply=reply)
+
+    booking = fill_next_field(booking, request.message)
+    planner_action = plan_next_action(booking)
+    reply = execute_booking_action(planner_action, booking, request.message)
+
+    if planner_action == "SAVE_BOOKING":
+        session_store[request.session_id] = {
+            "state": "conversation",
+            "booking": BookingData(),
         }
     else:
         session_store[request.session_id] = {
             "state": "booking",
-            "booking": booking
+            "booking": booking,
         }
 
     return ChatResponse(reply=reply)
