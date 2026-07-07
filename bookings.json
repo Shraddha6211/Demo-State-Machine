@@ -1,0 +1,12 @@
+[
+  {
+    "origin": "Tokyo",
+    "destination": "Ottawa",
+    "departure_date": "I am hungry"
+  },
+  {
+    "origin": "Nepal",
+    "destination": "Let's learn python today",
+    "departure_date": "Let's go to Italy for a pizza tomorrow"
+  }
+]
